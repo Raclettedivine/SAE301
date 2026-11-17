@@ -6,7 +6,9 @@ Ce document décrit la base de données du projet : le **MCD** (conceptuel, ind�
 
 ## 1. Modèle conceptuel de données (MCD)
 
-Rectangles bleus : entités (identifiant souligné). Ovales jaunes : associations, avec leurs éventuels attributs. Les cardinalités se lisent « côté entité ».
+Rectangles bleus : entités (identifiant souligné). 
+Ovales jaunes : associations, avec leurs éventuels attributs. 
+Les cardinalités se lisent « côté entité ».
 
 ```mermaid
 flowchart TB
@@ -87,7 +89,8 @@ flowchart TB
 
 ## 2. Modèle physique de données (MPD)
 
-Trait plein : relation identifiante (la clé étrangère fait partie de la clé primaire). Trait pointillé : relation non identifiante.
+Trait plein : relation identifiante (la clé étrangère fait partie de la clé primaire). 
+Trait pointillé : relation non identifiante.
 
 ```mermaid
 erDiagram
@@ -200,68 +203,3 @@ erDiagram
 ```
 
 ---
-
-## 3. Passage du MCD au MPD
-
-| Association (MCD) | Cardinalités | Résultat dans le MPD |
-|---|---|---|
-| AVOIR_ROLE | ROLE 0,n — UTILISATEUR 1,1 | `UTILISATEUR.id_role` (obligatoire) |
-| PUBLIER | UTILISATEUR 0,n — RECETTE 0,1 | `RECETTE.id_auteur` (NULL possible) |
-| REGROUPER | REGION 0,n — RECETTE 1,1 | `RECETTE.id_region` (obligatoire) |
-| COMPOSER | RECETTE 1,n — ETAPE 1,1 | `ETAPE.id_recette` |
-| CONTENIR | RECETTE 1,n — INGREDIENT 0,n | table `RECETTE_INGREDIENT` (+ quantite, unite) |
-| RANGER | RAYON 0,n — INGREDIENT 1,1 | `INGREDIENT.id_rayon` |
-| ECRIRE | UTILISATEUR 0,n — AVIS 1,1 | `AVIS.id_utilisateur` |
-| RECEVOIR | RECETTE 0,n — AVIS 1,1 | `AVIS.id_recette` |
-| ENREGISTRER | UTILISATEUR 0,n — RECETTE 0,n | table `FAVORI` (+ date_ajout) |
-| AIMER | UTILISATEUR 0,n — AVIS 0,n | table `AVIS_LIKE` |
-| POSSEDER | UTILISATEUR 0,n — ARTICLE 1,1 | `ARTICLE_COURSES.id_utilisateur` |
-| CLASSER | RAYON 0,n — ARTICLE 1,1 | `ARTICLE_COURSES.id_rayon` |
-| ISSU_DE | RECETTE 0,n — ARTICLE 0,1 | `ARTICLE_COURSES.id_recette` (NULL possible) |
-| CORRESPONDRE | INGREDIENT 0,n — ARTICLE 0,1 | `ARTICLE_COURSES.id_ingredient` (NULL possible) |
-
----
-
-## 4. Règles et contraintes complémentaires
-
-### Valeurs de l'ENUM `unite`
-`g`, `kg`, `ml`, `cl`, `l`, `cuillère à café`, `cuillère à soupe`, `pincée`, `pièce`.
-`quantite` et `unite` à `NULL` signifient « au goût » (ex. sel, poivre).
-
-### Contraintes d'unicité composées
-- `ETAPE` : `UNIQUE (id_recette, ordre)`
-- `AVIS` : `UNIQUE (id_utilisateur, id_recette)` (un seul avis par utilisateur et par recette)
-- `ARTICLE_COURSES` : `UNIQUE (id_utilisateur, id_recette, id_ingredient)` (ajouter deux fois la même recette met à jour les quantités)
-
-### Contrôles (`CHECK`)
-`nb_convives > 0`, `temps_preparation >= 0`, `temps_cuisson >= 0`, `AVIS.note BETWEEN 1 AND 5`, `quantite > 0` (quand elle n'est pas NULL).
-
-### Colonne calculée
-```sql
-temps_total INT GENERATED ALWAYS AS (temps_preparation + temps_cuisson) STORED
-```
-
-### Index
-- `FULLTEXT (titre)` sur `RECETTE` : barre de recherche par nom.
-- `INDEX (statut, id_region, difficulte, temps_total)` sur `RECETTE` : filtres du tunnel de recherche.
-
-### Suppressions (`ON DELETE`)
-| Clé étrangère | Comportement |
-|---|---|
-| `RECETTE.id_auteur` | `SET NULL` (la recette reste) |
-| `ARTICLE_COURSES.id_ingredient` | `SET NULL` |
-| `UTILISATEUR` vers `AVIS`, `FAVORI`, `AVIS_LIKE`, `ARTICLE_COURSES` | `CASCADE` |
-| `RECETTE` vers `ETAPE`, `RECETTE_INGREDIENT`, `AVIS`, `FAVORI`, `ARTICLE_COURSES.id_recette` | `CASCADE` |
-| `AVIS` vers `AVIS_LIKE` | `CASCADE` |
-| `ROLE`, `REGION`, `RAYON`, `INGREDIENT` (vers `RECETTE_INGREDIENT`) | `RESTRICT` |
-
-### Données initiales
-- `ROLE` : `contributeur` (rôle attribué à l'inscription), `administrateur`.
-- `RAYON` : prévoir un rayon « Divers » pour les articles ajoutés à la main.
-
-### Règles de gestion
-- Un visiteur n'a pas de compte : il n'apparaît pas dans la base.
-- Seuls les avis et recettes au statut `valide` sont affichés publiquement ; l'administrateur valide ou supprime.
-- Un utilisateur avec `est_banni = TRUE` ne peut plus se connecter.
-- Liste de courses : un article issu d'une recette porte `id_recette` et `id_ingredient` ; un article manuel les a à `NULL`. Retirer une recette de la liste revient à supprimer ses articles ; l'affichage regroupe par `id_ingredient` et `unite`.
-- Le jeton de réinitialisation du mot de passe est stocké haché, avec sa date d'expiration.
