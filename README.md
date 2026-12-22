@@ -1,31 +1,24 @@
-# Schéma de la base de données — « À table ! »
+# Schéma de la base de données « À table ! »
 
-Ce document décrit la base de données du projet : le **MCD** (conceptuel, indépendant de toute technologie) puis le **MPD** (physique, MySQL/MariaDB), suivis des règles que les schémas ne peuvent pas représenter.
-
----
-
-## 1. Modèle conceptuel de données (MCD)
+## 2. MCD
 
 Rectangles bleus : entités (identifiant souligné). 
-Ovales jaunes : associations, avec leurs éventuels attributs. 
-Les cardinalités se lisent « côté entité ».
+Ovales jaunes : associations. Cardinalités côté entité.
 
 ```mermaid
 flowchart TB
   classDef entite fill:#e8f1ff,stroke:#2f5fb3,stroke-width:2px,color:#111
   classDef assoc fill:#fff4d6,stroke:#b8860b,stroke-width:2px,color:#111
 
-  ROLE["<b>ROLE</b><br/><u>id_role</u><br/>libelle"]:::entite
-  UTILISATEUR["<b>UTILISATEUR</b><br/><u>id_utilisateur</u><br/>pseudo<br/>email<br/>mot_de_passe_hash<br/>avatar<br/>token_reinit<br/>expiration_token<br/>est_banni<br/>date_inscription"]:::entite
-  RECETTE["<b>RECETTE</b><br/><u>id_recette</u><br/>titre<br/>description<br/>nb_convives<br/>temps_preparation<br/>temps_cuisson<br/>kcal_par_part<br/>difficulte<br/>image<br/>statut<br/>date_creation"]:::entite
+  UTILISATEUR["<b>UTILISATEUR</b><br/><u>id_utilisateur</u><br/>pseudo<br/>email<br/>mot_de_passe_hash<br/>role<br/>avatar<br/>token_reinit<br/>expiration_token<br/>est_banni<br/>date_inscription"]:::entite
+  RECETTE["<b>RECETTE</b><br/><u>id_recette</u><br/>titre<br/>description<br/>nb_convives<br/>temps_preparation<br/>temps_cuisson<br/>difficulte<br/>image<br/>statut<br/>date_creation"]:::entite
   REGION["<b>REGION</b><br/><u>id_region</u><br/>nom"]:::entite
-  ETAPE["<b>ETAPE</b><br/><u>id_etape</u><br/>ordre<br/>instruction<br/>image<br/>duree_minuteur"]:::entite
+  ETAPE["<b>ETAPE</b><br/><u>id_etape</u><br/>ordre<br/>instruction<br/>duree_minuteur"]:::entite
   INGREDIENT["<b>INGREDIENT</b><br/><u>id_ingredient</u><br/>nom"]:::entite
   RAYON["<b>RAYON</b><br/><u>id_rayon</u><br/>nom"]:::entite
   AVIS["<b>AVIS</b><br/><u>id_avis</u><br/>note<br/>commentaire<br/>statut<br/>date_avis"]:::entite
-  ARTICLE["<b>ARTICLE_COURSES</b><br/><u>id_article</u><br/>libelle<br/>quantite<br/>unite<br/>coche"]:::entite
+  ARTICLE["<b>ARTICLE_COURSES</b><br/><u>id_article</u><br/>libelle_manuel<br/>quantite<br/>unite<br/>coche"]:::entite
 
-  A_ROLE(["<b>AVOIR_ROLE</b>"]):::assoc
   A_PUB(["<b>PUBLIER</b>"]):::assoc
   A_REG(["<b>REGROUPER</b>"]):::assoc
   A_COMP(["<b>COMPOSER</b>"]):::assoc
@@ -36,18 +29,13 @@ flowchart TB
   A_FAV(["<b>ENREGISTRER</b><br/>date_ajout"]):::assoc
   A_AIM(["<b>AIMER</b>"]):::assoc
   A_POS(["<b>POSSEDER</b>"]):::assoc
-  A_CLA(["<b>CLASSER</b>"]):::assoc
-  A_ISS(["<b>ISSU_DE</b>"]):::assoc
   A_COR(["<b>CORRESPONDRE</b>"]):::assoc
-
-  ROLE ---|"0,n"| A_ROLE
-  A_ROLE ---|"1,1"| UTILISATEUR
 
   UTILISATEUR ---|"0,n"| A_PUB
   A_PUB ---|"0,1"| RECETTE
 
   REGION ---|"0,n"| A_REG
-  A_REG ---|"1,1"| RECETTE
+  A_REG ---|"0,1"| RECETTE
 
   RECETTE ---|"1,n"| A_COMP
   A_COMP ---|"1,1"| ETAPE
@@ -73,30 +61,21 @@ flowchart TB
   UTILISATEUR ---|"0,n"| A_POS
   A_POS ---|"1,1"| ARTICLE
 
-  RAYON ---|"0,n"| A_CLA
-  A_CLA ---|"1,1"| ARTICLE
-
-  RECETTE ---|"0,n"| A_ISS
-  A_ISS ---|"0,1"| ARTICLE
-
   INGREDIENT ---|"0,n"| A_COR
   A_COR ---|"0,1"| ARTICLE
 ```
 
-**Données calculées, donc absentes du MCD** : la note moyenne d'une recette et son nombre d'avis (calculés sur les avis validés), ainsi que le temps total (préparation + cuisson).
+Calculés, donc absents du MCD : note moyenne, nombre d'avis, temps total.
 
----
+## 3. MPD (MySQL / MariaDB)
 
-## 2. Modèle physique de données (MPD)
-
-Trait plein : relation identifiante (la clé étrangère fait partie de la clé primaire). 
+Trait plein : relation identifiante. 
 Trait pointillé : relation non identifiante.
 
 ```mermaid
 erDiagram
-  ROLE ||..o{ UTILISATEUR : "a pour rôle"
   UTILISATEUR |o..o{ RECETTE : "publie"
-  REGION ||..o{ RECETTE : "regroupe"
+  REGION |o..o{ RECETTE : "regroupe"
   RECETTE ||..|{ ETAPE : "se compose de"
   RECETTE ||--|{ RECETTE_INGREDIENT : "contient"
   INGREDIENT ||--o{ RECETTE_INGREDIENT : "est utilisé dans"
@@ -108,25 +87,19 @@ erDiagram
   UTILISATEUR ||--o{ AVIS_LIKE : "aime"
   AVIS ||--o{ AVIS_LIKE : "est aimé"
   UTILISATEUR ||..o{ ARTICLE_COURSES : "possède"
-  RAYON ||..o{ ARTICLE_COURSES : "classe"
-  RECETTE |o..o{ ARTICLE_COURSES : "est la source de"
   INGREDIENT |o..o{ ARTICLE_COURSES : "correspond à"
 
-  ROLE {
-    INT id_role PK "AUTO_INCREMENT"
-    VARCHAR(30) libelle UK "contributeur, administrateur"
-  }
   UTILISATEUR {
     INT id_utilisateur PK "AUTO_INCREMENT"
     VARCHAR(50) pseudo UK
     VARCHAR(255) email UK
     VARCHAR(255) mot_de_passe_hash
+    ENUM role "contributeur, administrateur"
     VARCHAR(255) avatar "NULL"
-    VARCHAR(255) token_reinit "NULL, hash du jeton"
+    CHAR(64) token_reinit UK "NULL, hash du jeton"
     DATETIME expiration_token "NULL"
     BOOLEAN est_banni "DEFAULT FALSE"
     DATETIME date_inscription "DEFAULT CURRENT_TIMESTAMP"
-    INT id_role FK
   }
   REGION {
     INT id_region PK "AUTO_INCREMENT"
@@ -134,27 +107,25 @@ erDiagram
   }
   RECETTE {
     INT id_recette PK "AUTO_INCREMENT"
-    VARCHAR(150) titre "INDEX FULLTEXT"
+    VARCHAR(150) titre
     TEXT description "NULL"
-    INT nb_convives "CHECK supérieur à 0"
-    INT temps_preparation "minutes"
-    INT temps_cuisson "minutes"
-    INT temps_total "colonne calculée, préparation plus cuisson"
-    INT kcal_par_part "NULL"
+    TINYINT nb_convives "UNSIGNED"
+    SMALLINT temps_preparation "UNSIGNED, minutes"
+    SMALLINT temps_cuisson "UNSIGNED, minutes"
+    INT temps_total "colonne calculée"
     ENUM difficulte "facile, moyen, difficile"
     VARCHAR(255) image "NULL"
-    ENUM statut "en_attente, valide, DEFAULT en_attente"
+    ENUM statut "en_attente, valide"
     DATETIME date_creation "DEFAULT CURRENT_TIMESTAMP"
-    INT id_region FK
+    INT id_region FK "NULL"
     INT id_auteur FK "NULL"
   }
   ETAPE {
     INT id_etape PK "AUTO_INCREMENT"
-    INT ordre "UNIQUE avec id_recette"
+    INT id_recette FK "UNIQUE avec ordre"
+    TINYINT ordre "UNSIGNED"
     TEXT instruction
-    VARCHAR(255) image "NULL"
-    INT duree_minuteur "secondes, NULL"
-    INT id_recette FK
+    SMALLINT duree_minuteur "UNSIGNED, secondes, NULL"
   }
   RAYON {
     INT id_rayon PK "AUTO_INCREMENT"
@@ -168,17 +139,17 @@ erDiagram
   RECETTE_INGREDIENT {
     INT id_recette PK, FK
     INT id_ingredient PK, FK
-    DECIMAL(8,2) quantite "NULL, au goût"
-    ENUM unite "NULL, voir règles"
+    DECIMAL quantite "(8,2), NULL si au goût"
+    ENUM unite "DEFAULT aucune"
   }
   AVIS {
     INT id_avis PK "AUTO_INCREMENT"
-    TINYINT note "CHECK entre 1 et 5"
-    TEXT commentaire "NULL"
-    ENUM statut "en_attente, valide, DEFAULT en_attente"
-    DATETIME date_avis "DEFAULT CURRENT_TIMESTAMP"
     INT id_utilisateur FK "UNIQUE avec id_recette"
     INT id_recette FK
+    TINYINT note "1 à 5"
+    TEXT commentaire "NULL"
+    ENUM statut "en_attente, valide"
+    DATETIME date_avis "DEFAULT CURRENT_TIMESTAMP"
   }
   AVIS_LIKE {
     INT id_utilisateur PK, FK
@@ -191,15 +162,11 @@ erDiagram
   }
   ARTICLE_COURSES {
     INT id_article PK "AUTO_INCREMENT"
-    VARCHAR(150) libelle
-    DECIMAL(8,2) quantite "NULL"
-    ENUM unite "NULL, voir règles"
-    BOOLEAN coche "DEFAULT FALSE"
     INT id_utilisateur FK
-    INT id_rayon FK
-    INT id_recette FK "NULL, recette source"
-    INT id_ingredient FK "NULL, NULL si article manuel"
+    INT id_ingredient FK "NULL si article manuel"
+    VARCHAR(150) libelle_manuel "NULL si ingrédient"
+    DECIMAL quantite "(8,2), NULL"
+    ENUM unite "DEFAULT aucune"
+    BOOLEAN coche "DEFAULT FALSE"
   }
 ```
-
----
